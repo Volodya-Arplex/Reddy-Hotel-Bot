@@ -2030,7 +2030,6 @@ async def post_init(app: Application) -> None:
         BotCommand("availability", "Свободные номера и цены"),
         BotCommand("review", "Оставить отзыв"),
         BotCommand("contacts", "Контакты и карта"),
-        BotCommand("myid", "Узнать свой Telegram ID"),
     ]
     with suppress(Exception):
         await app.bot.set_my_commands(commands)

@@ -6,6 +6,6 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY bot.py hotel_data.py uhotels.py ./
+COPY bot.py hotel_data.py uhotels.py storage.py ./
 
 CMD ["python", "bot.py"]

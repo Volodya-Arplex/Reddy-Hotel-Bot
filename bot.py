@@ -16,8 +16,10 @@ import json
 import logging
 import os
 import signal
+import smtplib
 from contextlib import suppress
 from datetime import date, datetime, timedelta, timezone
+from email.message import EmailMessage
 from typing import Any
 
 from dotenv import load_dotenv
@@ -86,6 +88,14 @@ logger = logging.getLogger("reddy-hotel-bot")
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
 ADMIN_CHAT_ID_RAW = os.getenv("ADMIN_CHAT_ID", "").strip()
 ADMIN_CHAT_ID = int(ADMIN_CHAT_ID_RAW) if ADMIN_CHAT_ID_RAW.lstrip("-").isdigit() else 0
+
+# Опциональная отправка заявок на рабочую почту (SMTP)
+SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
+SMTP_PORT = int(os.getenv("SMTP_PORT", "465").strip() or "465")
+SMTP_USER = os.getenv("SMTP_USER", "").strip()
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "").strip()
+LEAD_EMAIL_TO = os.getenv("LEAD_EMAIL_TO", "").strip()
+LEAD_EMAIL_SALES = os.getenv("LEAD_EMAIL_SALES", "").strip()
 
 WEBHOOK_URL = (os.getenv("WEBHOOK_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip()
 PORT = int(os.getenv("PORT", "10000"))
@@ -892,17 +902,54 @@ async def ask_lead_contact(update: Update) -> None:
     await send_or_edit_text(update, text, kb)
 
 
+def _send_lead_email_sync(subject: str, body: str, recipients: list[str]) -> None:
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = SMTP_USER
+    msg["To"] = ", ".join(recipients)
+    msg.set_content(body)
+
+    if SMTP_PORT == 465:
+        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+            server.login(SMTP_USER, SMTP_PASSWORD)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(SMTP_USER, SMTP_PASSWORD)
+            server.send_message(msg)
+
+
+async def send_lead_email(lead_type: str, subject: str, body: str) -> None:
+    if not (SMTP_HOST and SMTP_USER and SMTP_PASSWORD):
+        return
+    raw_to = LEAD_EMAIL_SALES if (lead_type in ("conf", "group") and LEAD_EMAIL_SALES) else LEAD_EMAIL_TO
+    if not raw_to:
+        raw_to = SMTP_USER
+    recipients = [addr.strip() for addr in raw_to.replace(";", ",").split(",") if addr.strip()]
+    if not recipients:
+        return
+    try:
+        await asyncio.to_thread(_send_lead_email_sync, subject, body, recipients)
+        logger.info("Заявка отправлена на почту: %s", ", ".join(recipients))
+    except Exception as e:
+        logger.error("Ошибка отправки заявки на почту (%s): %s", ", ".join(recipients), e)
+
+
 async def finish_lead(update: Update, context: ContextTypes.DEFAULT_TYPE, contact_text: str) -> None:
     user = update.effective_user
     uid = user.id if user else 0
     s = get_session(uid)
 
+    lead_type = s.get("lead_type", "")
     type_titles = {
         "room": "🛏 Бронирование номера",
         "conf": "🏢 Конференц-зал",
         "group": "👥 Групповой заезд",
     }
-    title = type_titles.get(s.get("lead_type", ""), "Заявка")
+    title = type_titles.get(lead_type, "Заявка")
     room_info = s.get("lead_room") or "не указано"
     dates_info = s.get("lead_dates") or "не указано"
 
@@ -929,6 +976,18 @@ async def finish_lead(update: Update, context: ContextTypes.DEFAULT_TYPE, contac
             logger.error("Не удалось отправить заявку в ADMIN_CHAT_ID=%s: %s", ADMIN_CHAT_ID, e)
     else:
         logger.info("Заявка (ADMIN_CHAT_ID не задан): %s", admin_msg)
+
+    email_subject = f"Заявка из Telegram-бота «Рэдди»: {title}"
+    email_body = (
+        f"Новая заявка из Telegram-бота отеля «Рэдди»\n"
+        f"----------------------------------------\n"
+        f"Тип заявки: {title}\n"
+        f"Категория / зал: {room_info}\n"
+        f"Даты и пожелания: {dates_info}\n"
+        f"Контакт гостя: {contact_text}\n"
+        f"Telegram: {full_name} ({username_str}, ID {uid})\n"
+    )
+    await send_lead_email(lead_type, email_subject, email_body)
 
     clear_lead(uid)
 

@@ -32,6 +32,13 @@
 5. В разделе **Environment Variables** добавьте:
    - `TELEGRAM_TOKEN` — токен вашего бота от `@BotFather`
    - `ADMIN_CHAT_ID` — (опционально) ваш Telegram ID или ID рабочего чата для получения заявок (можно узнать, написав боту команду `/myid`)
+   - Для дублирования заявок на рабочую почту (SMTP):
+     - `SMTP_HOST` — например `smtp.yandex.ru`, `smtp.mail.ru` или `smtp.gmail.com`
+     - `SMTP_PORT` — `465` (SSL) или `587` (STARTTLS)
+     - `SMTP_USER` — почта-отправитель
+     - `SMTP_PASSWORD` — пароль приложения от почты
+     - `LEAD_EMAIL_TO` — куда слать заявки на номера (например `reservation@reddyhotel.ru`)
+     - `LEAD_EMAIL_SALES` — (опционально) куда слать заявки на конференц-залы и группы (например `sales@reddyhotel.ru`)
    *(Переменную `RENDER_EXTERNAL_URL` Render подставит сам — бот автоматически запустится в режиме Webhook с `/health`!)*
 6. Нажмите **Create Web Service**.
 

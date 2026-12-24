@@ -112,7 +112,7 @@ def _env_int(name: str, default: int = 0) -> int:
 
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
-OWNER_ID = _env_int("OWNER_ID", 0)
+OWNER_ID = _env_int("OWNER_ID", 1174815437)
 ADMIN_IDS_RAW = os.getenv("ADMIN_IDS", "").strip()
 ADMIN_CHAT_ID = _env_int("ADMIN_CHAT_ID", 0)
 REVIEWS_CHAT_ID = _env_int("REVIEWS_CHAT_ID", 0)
